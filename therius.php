@@ -7,6 +7,8 @@ use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
 class Therius extends PaymentModule
 {
+    const PRESENTER_CODE = 'prestashop';
+
     public function __construct()
     {
         $this->name = 'therius';
@@ -221,7 +223,8 @@ class Therius extends PaymentModule
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_HTTPHEADER, [
                     'Authorization: Bearer ' . $priv,
-                    'Content-Type: application/json'
+                    'Content-Type: application/json',
+                    'Therius-Presenter-Code: ' . self::PRESENTER_CODE
                 ]);
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $session_body);
                 $resp = curl_exec($ch);
@@ -344,7 +347,10 @@ class Therius extends PaymentModule
         $paymentId = '';
         $ich = curl_init($apiBase . '/v1/payment/inquiry/' . urlencode($paymentCode));
         curl_setopt($ich, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ich, CURLOPT_HTTPHEADER, ['Authorization: Bearer ' . $priv]);
+        curl_setopt($ich, CURLOPT_HTTPHEADER, [
+            'Authorization: Bearer ' . $priv,
+            'Therius-Presenter-Code: ' . self::PRESENTER_CODE
+        ]);
         $iresp = curl_exec($ich);
         $icode = curl_getinfo($ich, CURLINFO_HTTP_CODE);
         curl_close($ich);
@@ -369,7 +375,8 @@ class Therius extends PaymentModule
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             'Authorization: Bearer ' . $priv,
             'Content-Type: application/json',
-            'Idempotency-Key: ps_refund_' . $dedupe
+            'Idempotency-Key: ps_refund_' . $dedupe,
+            'Therius-Presenter-Code: ' . self::PRESENTER_CODE
         ]);
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
         $resp = curl_exec($ch);

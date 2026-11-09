@@ -30,7 +30,8 @@ class TheriusFinalizeModuleFrontController extends ModuleFrontController
             $ch = curl_init($url);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Authorization: Bearer ' . $priv
+                'Authorization: Bearer ' . $priv,
+                'Therius-Presenter-Code: prestashop'
             ]);
             $resp = curl_exec($ch);
             curl_close($ch);

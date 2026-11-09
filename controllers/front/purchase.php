@@ -79,7 +79,8 @@ class TheriusPurchaseModuleFrontController extends ModuleFrontController
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_HTTPHEADER, [
                 'Authorization: Bearer ' . $priv,
-                'Content-Type: application/json'
+                'Content-Type: application/json',
+                'Therius-Presenter-Code: prestashop'
             ]);
             curl_setopt($ch, CURLOPT_POSTFIELDS, $session_body);
             $resp = curl_exec($ch);
@@ -194,7 +195,8 @@ class TheriusPurchaseModuleFrontController extends ModuleFrontController
             curl_setopt($ch, CURLOPT_HTTPHEADER, [
                 'Authorization: Bearer ' . $priv,
                 'Content-Type: application/json',
-                'Idempotency-Key: ps_purchase_' . $cart->id . '_' . $payloadHash
+                'Idempotency-Key: ps_purchase_' . $cart->id . '_' . $payloadHash,
+                'Therius-Presenter-Code: prestashop'
             ]);
             curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
             $resp = curl_exec($ch);
