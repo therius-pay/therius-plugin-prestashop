@@ -42,7 +42,7 @@ class Therius extends PaymentModule
     {
         $this->name = 'therius';
         $this->tab = 'payments_gateways';
-        $this->version = '1.0.0';
+        $this->version = '1.0.1';
         $this->author = 'Therius';
         $this->currencies = true;
         $this->currencies_mode = 'checkbox';
