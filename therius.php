@@ -9,6 +9,35 @@ class Therius extends PaymentModule
 {
     const PRESENTER_CODE = 'prestashop';
 
+    /**
+     * Currencies whose number of decimals is not 2 (code => decimals).
+     * Mirrors the Therius currency table: copy it from there, never from memory.
+     * therius-public-api's TestCurrencyDecimalCopies (therius repo) fails when this copy differs.
+     */
+    const CURRENCY_EXPONENTS = [
+        'BIF' => 0, 'CLP' => 0, 'DJF' => 0, 'GNF' => 0, 'ISK' => 0, 'JPY' => 0, 'KMF' => 0, 'KRW' => 0, 'PYG' => 0,
+        'RWF' => 0, 'UGX' => 0, 'UYI' => 0, 'VND' => 0, 'VUV' => 0, 'XAF' => 0, 'XOF' => 0, 'XPF' => 0,
+        'BHD' => 3, 'IQD' => 3, 'JOD' => 3, 'KWD' => 3, 'LYD' => 3, 'OMR' => 3, 'TND' => 3,
+        'CLF' => 4,
+    ];
+
+    /**
+     * The currency's number of decimals, sent as `exponent`.
+     */
+    public static function currencyExponent($isoCode)
+    {
+        $isoCode = strtoupper($isoCode);
+        return isset(self::CURRENCY_EXPONENTS[$isoCode]) ? self::CURRENCY_EXPONENTS[$isoCode] : 2;
+    }
+
+    /**
+     * Converts a major-unit amount (e.g. a cart total) to the minor-unit integer the Therius API expects.
+     */
+    public static function toMinorUnits($major, $isoCode)
+    {
+        return (int) round($major * pow(10, self::currencyExponent($isoCode)));
+    }
+
     public function __construct()
     {
         $this->name = 'therius';
@@ -265,9 +294,7 @@ class Therius extends PaymentModule
         $cart = $this->context->cart;
         $currency = new Currency($cart->id_currency);
         $total = (float)$cart->getOrderTotal(true, Cart::BOTH);
-        $zeroDecimalCurrencies = ['JPY', 'KRW', 'VND', 'CLP', 'BIF', 'DJF', 'GNF', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'XAF', 'XOF', 'XPF'];
-        $isZero = in_array(strtoupper($currency->iso_code), $zeroDecimalCurrencies);
-        $amountMinor = $isZero ? (int)round($total) : (int)round($total * 100);
+        $amountMinor = self::toMinorUnits($total, $currency->iso_code);
 
         $this->context->smarty->assign([
             'action' => $submitUrl,
@@ -311,10 +338,8 @@ class Therius extends PaymentModule
         $merchantCode = Configuration::get('THERIUS_MERCHANT_CODE');
         
         $currency = new Currency($order->id_currency);
-        $zeroDecimalCurrencies = ['JPY', 'KRW', 'VND', 'CLP', 'BIF', 'DJF', 'GNF', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'XAF', 'XOF', 'XPF'];
-        $isZero = in_array(strtoupper($currency->iso_code), $zeroDecimalCurrencies);
-        $minorUnit = $isZero ? (int)round($amount) : (int)round($amount * 100);
-        $exponent = $isZero ? 0 : 2;
+        $minorUnit = self::toMinorUnits($amount, $currency->iso_code);
+        $exponent = self::currencyExponent($currency->iso_code);
         
         $body = [
             'amount' => [

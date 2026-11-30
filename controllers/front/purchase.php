@@ -109,11 +109,8 @@ class TheriusPurchaseModuleFrontController extends ModuleFrontController
             $state = new State($address->id_state);
             
             $total = $cart->getOrderTotal(true, Cart::BOTH);
-            $zeroDecimalCurrencies = ['JPY', 'KRW', 'VND', 'CLP', 'BIF', 'DJF', 'GNF', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'XAF', 'XOF', 'XPF'];
-            $isZero = in_array(strtoupper($currency->iso_code), $zeroDecimalCurrencies);
-            
-            $minorUnit = $isZero ? (int)round($total) : (int)round($total * 100);
-            $exponent = $isZero ? 0 : 2;
+            $minorUnit = Therius::toMinorUnits($total, $currency->iso_code);
+            $exponent = Therius::currencyExponent($currency->iso_code);
             
             $body = [
                 'amount' => [
