@@ -53,6 +53,11 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
         }
 
         $order = $this->findOrderByPaymentCode($paymentCode);
+        $sameAttempt = (bool)$order;
+        if (!$order) {
+            // An order that is not paid yet has no order_payment row, so its payment code is not stored: use the cart.
+            $order = $this->findOrderByCart($orderCode);
+        }
 
         // Recovery path: no PrestaShop order exists yet for this payment.
         // Unlike WooCommerce/Magento, this plugin's checkout charges the card
@@ -85,6 +90,14 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
             exit;
         }
 
+        // Every attempt on a cart shares its order code. An attempt that failed must not touch an order that another
+        // attempt paid.
+        $failures = ['payment.refused', 'payment.canceled', 'payment.capture_failed'];
+        if (!$sameAttempt && !$justRecovered && in_array($event, $failures, true) && $order->hasBeenPaid()) {
+            http_response_code(200);
+            exit;
+        }
+
         $applied = true;
         if ($justRecovered) {
             // recoverOrderFromCart() already created the order in the state
@@ -103,6 +116,7 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
                     if (!$order->hasBeenPaid()) {
                         $order->setCurrentState((int)Configuration::get('PS_OS_PAYMENT'));
                     }
+                    $this->storePaymentCode($order->id, $paymentCode);
                     break;
                 case 'payment.refused':
                 case 'payment.canceled':
@@ -157,6 +171,32 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
         $row = Db::getInstance()->getRow($sql);
 
         return $row ? new Order((int)$row['id_order']) : null;
+    }
+
+    /**
+     * The order of the cart named in our order code (purchase.php: 'CART_' . $cart->id . '_' . time()).
+     */
+    private function findOrderByCart($orderCode)
+    {
+        if (!preg_match('/^CART_(\d+)_\d+$/', (string)$orderCode, $matches)) {
+            return null;
+        }
+        $orderId = (int)Order::getIdByCartId((int)$matches[1]);
+
+        return $orderId ? new Order($orderId) : null;
+    }
+
+    /**
+     * PrestaShop writes the order_payment row when the order becomes paid, without our payment code. Refunds need it.
+     */
+    private function storePaymentCode($orderId, $paymentCode)
+    {
+        $order = new Order((int)$orderId);
+        $payment = $order->getOrderPaymentCollection()->getFirst();
+        if ($payment && !$payment->transaction_id) {
+            $payment->transaction_id = $paymentCode;
+            $payment->update();
+        }
     }
 
     /**
