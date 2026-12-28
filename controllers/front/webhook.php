@@ -16,7 +16,9 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
             exit;
         }
 
-        $env = isset($json['environment']) ? $json['environment'] : 'sandbox';
+        // Sandbox deliveries say so in the body and in a header; anything else is production.
+        $envHeader = isset($_SERVER['HTTP_X_THERIUS_ENVIRONMENT']) ? $_SERVER['HTTP_X_THERIUS_ENVIRONMENT'] : 'production';
+        $env = isset($json['environment']) ? $json['environment'] : $envHeader;
         
         $secret = '';
         if ($env === 'sandbox') {
@@ -37,8 +39,13 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
         }
 
         $event = isset($json['event']) ? $json['event'] : '';
-        $paymentCode = isset($json['data']['payment_code']) ? $json['data']['payment_code'] : '';
-        $orderCode = isset($json['data']['order_code']) ? $json['data']['order_code'] : '';
+        // camelCase since 2026-11; the old names are still read.
+        $data = isset($json['data']) && is_array($json['data']) ? $json['data'] : [];
+        $paymentCode = isset($data['paymentCode']) ? $data['paymentCode'] : (isset($data['payment_code']) ? $data['payment_code'] : '');
+        $orderCode = isset($data['orderCode']) ? $data['orderCode'] : (isset($data['order_code']) ? $data['order_code'] : '');
+        $createdAt = isset($json['createdAt']) ? $json['createdAt'] : (isset($json['created_at']) ? $json['created_at'] : '');
+        // payment.refunded is sent for every refund. data.status is "refunded" only once the whole payment is.
+        $partialRefund = isset($data['status']) && $data['status'] !== 'refunded';
 
         if (empty($paymentCode)) {
             http_response_code(200);
@@ -71,7 +78,7 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
 
         // Idempotency: webhook deliveries retry on failure and can arrive more
         // than once for the same event - skip re-applying one we've already seen.
-        $eventKey = $event . ':' . (isset($json['created_at']) ? $json['created_at'] : '');
+        $eventKey = $event . ':' . $createdAt;
         $dedupeKey = 'THERIUS_LAST_EVT_' . $order->id;
         if ($eventKey !== '' && Configuration::get($dedupeKey) === $eventKey) {
             http_response_code(200);
@@ -87,10 +94,15 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
         } else {
             switch ($event) {
                 case 'payment.authorized':
-                    $order->setCurrentState((int)Configuration::get('THERIUS_OS_AUTHORIZED'));
+                    if (!$order->hasBeenPaid()) {
+                        $order->setCurrentState((int)Configuration::get('THERIUS_OS_AUTHORIZED'));
+                    }
                     break;
                 case 'payment.captured':
-                    $order->setCurrentState((int)Configuration::get('PS_OS_PAYMENT'));
+                    // Not again on an order already paid: it may have been shipped or refunded since.
+                    if (!$order->hasBeenPaid()) {
+                        $order->setCurrentState((int)Configuration::get('PS_OS_PAYMENT'));
+                    }
                     break;
                 case 'payment.refused':
                 case 'payment.canceled':
@@ -98,6 +110,10 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
                     $order->setCurrentState((int)Configuration::get('PS_OS_ERROR'));
                     break;
                 case 'payment.refunded':
+                    if ($partialRefund) {
+                        PrestaShopLogger::addLog('Therius: partial refund on order #' . $order->id . '.', 1, null, 'Order', $order->id);
+                        break;
+                    }
                     $order->setCurrentState((int)Configuration::get('PS_OS_REFUND'));
                     break;
                 case 'payment.refund_failed':
@@ -172,8 +188,8 @@ class TheriusWebhookModuleFrontController extends ModuleFrontController
         // may have already turned this cart into an order between the
         // findOrderByPaymentCode() lookup above and here.
         if ($cart->orderExists()) {
-            $orders = Order::getByCartId($cart->id);
-            return $orders ? new Order((int)$orders[0]['id_order']) : null;
+            $orderId = (int)Order::getIdByCartId((int)$cart->id);
+            return $orderId ? new Order($orderId) : null;
         }
 
         $customer = new Customer((int)$cart->id_customer);

@@ -246,7 +246,15 @@ class TheriusPurchaseModuleFrontController extends ModuleFrontController
             
             $total = (float)$cart->getOrderTotal(true, Cart::BOTH);
             $customer = new Customer($cart->id_customer);
-            
+
+            // The webhook may have created the order already (see webhook.php recoverOrderFromCart): show that one.
+            if ($cart->orderExists()) {
+                $existingId = (int)Order::getIdByCartId((int)$cart->id);
+                if ($existingId) {
+                    Tools::redirect('index.php?controller=order-confirmation&id_cart='.$cart->id.'&id_module='.$this->module->id.'&id_order='.$existingId.'&key='.$customer->secure_key);
+                }
+            }
+
             $this->module->validateOrder(
                 $cart->id,
                 Configuration::get('THERIUS_OS_PENDING'),
